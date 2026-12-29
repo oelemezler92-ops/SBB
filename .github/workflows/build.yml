@@ -8,6 +8,15 @@ jobs:
         with: {distribution: temurin, java-version: 17}
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.9'}
-      - run: unzip -o Wohi.zip && cd Wohi && gradle assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk Wohi.apk
+      - run: |
+          ZIP=$(ls Wohi*.zip | sort -V | tail -1)
+          NAME=${ZIP%.zip}
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+          unzip -o "$ZIP"
+          cd Wohi
+          gradle assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "../$NAME.apk"
       - uses: actions/upload-artifact@v4
-        with: {name: Wohi, path: Wohi/Wohi.apk}
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}.apk
