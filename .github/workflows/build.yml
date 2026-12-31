@@ -1,4 +1,11 @@
+# Bout jedes ZIP, wo mit «Wohi» aafangt, und leit d APK diräkt zum Abelade ab:
+# https://github.com/oelemezler92-ops/SBB/releases/tag/aktuell
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
+concurrency:
+  group: bou
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -8,15 +15,36 @@ jobs:
         with: {distribution: temurin, java-version: 17}
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.9'}
-      - run: |
-          ZIP=$(ls Wohi*.zip | sort -V | tail -1)
-          NAME=${ZIP%.zip}
-          echo "NAME=$NAME" >> "$GITHUB_ENV"
-          unzip -o "$ZIP"
-          cd Wohi
-          gradle assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk "../$NAME.apk"
+      - name: APK boue
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p apk
+          for ZIP in Wohi*.zip; do
+            NAME=${ZIP%.zip}
+            echo "::group::$NAME"
+            mkdir -p "bou/$NAME"
+            unzip -q -o "$ZIP" -d "bou/$NAME"
+            (cd "bou/$NAME/Wohi" && gradle assembleDebug)
+            cp "bou/$NAME/Wohi/app/build/outputs/apk/debug/app-debug.apk" "apk/$NAME.apk"
+            unzip -tq "apk/$NAME.apk"
+            echo "::endgroup::"
+          done
+          ls -l apk
+          [ -n "$(ls apk)" ] || { echo "::error::Kei ZIP gfunde, wo mit «Wohi» aafangt"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.NAME }}
-          path: ${{ env.NAME }}.apk
+          name: APK
+          path: apk/*.apk
+      - name: Zum Abelade ablege
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view aktuell >/dev/null 2>&1 || gh release create aktuell --title "Wohi: aktuelli APK" --notes "APK aatippe, abelade und mit WearLoad uf d Uhr installiere."
+          gh release upload aktuell apk/*.apk --clobber
+          # Alti APK, wo s ZIP nüme git, ufruume
+          gh release view aktuell --json assets --jq '.assets[].name' | while read -r A; do
+            [ -f "apk/$A" ] || gh release delete-asset aktuell "$A" --yes
+          done
